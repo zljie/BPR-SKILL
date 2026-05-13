@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>本体管理原型（BPR 单页）</title>
+    <script src="https://cdn.twind.style" crossorigin></script>
+    <script src="https://unpkg.com/petite-vue@0.4.1/dist/petite-vue.iife.js"></script>
+    <!-- 引入 EasyMDE Markdown 编辑器 -->
+    <link rel="stylesheet" href="https://unpkg.com/easymde/dist/easymde.min.css">
+    <script src="https://unpkg.com/easymde/dist/easymde.min.js"></script>
+    
+    <script src="./case1.config.js"></script>
+    <script src="./case1.data.js"></script>
+  </head>
+  <body class="min-h-screen bg-slate-50 text-slate-900">
+    <div
+      id="app"
+      v-scope="app"
+      class="bpr-app min-h-screen"
+      :data-bpr-theme="theme.name"
+      :data-bpr-density="theme.density"
+    >
+      <div class="bpr-topbar sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur" :class="themeClass('topbar')">
+        <div class="flex items-center justify-between px-4 py-3 h-14">
+          <div class="flex items-center gap-3">
+            <div class="leading-tight">
+              <div class="text-sm font-semibold flex items-center gap-2">
+                <svg class="h-5 w-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10" opacity="0.2"/><path d="M12 6a6 6 0 100 12 6 6 0 000-12z"/></svg>
+                {{ config.app.name }}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="hidden text-right sm:block">
+              <div class="text-sm font-medium">{{ config.app.user.name }}</div>
+            </div>
+            <div class="h-8 w-8 rounded-full bg-blue-100 text-blue-600 grid place-items-center text-sm font-semibold">
+              {{ config.app.user.name.slice(0, 1) }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex h-[calc(100vh-56px)] overflow-hidden">
+        <aside
+          class="bpr-sidebar shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 transition-all duration-300 relative group"
+          :class="[ui.sidebarCollapsed ? 'w-16' : 'w-56', themeClass('sidebar')]"
+        >
+          <div class="p-2">
+            <nav class="space-y-1">
+              <a
+                v-for="m in config.menus"
+                :key="m.key"
+                :href="'#' + (m.page || m.key)"
+                class="flex items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-slate-200/50"
+                :class="routeKey === (m.page || m.key) ? 'bg-blue-50 text-blue-600 font-medium' : 'text-slate-700'"
+                @click="navigate(m.page || m.key)"
+              >
+                <span class="inline-flex h-5 w-5 items-center justify-center">
+                  <span class="text-xs font-bold" :class="routeKey === (m.page || m.key) ? 'text-blue-600' : 'text-slate-500'">
+                    {{ m.icon }}
+                  </span>
+                </span>
+                <span v-if="!ui.sidebarCollapsed" class="truncate">{{ m.label }}</span>
+              </a>
+            </nav>
+          </div>
+          
+          <button
+            class="absolute bottom-4 left-0 right-0 mx-auto flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+            @click="ui.sidebarCollapsed = !ui.sidebarCollapsed"
+            type="button"
+          >
+            <svg v-if="!ui.sidebarCollapsed" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 19l-7-7 7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 5l7 7-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </aside>
+
+        <main class="min-w-0 flex-1 flex flex-col bg-slate-100/50">
+          <div class="bpr-tabs flex items-center gap-2 border-b border-slate-200 bg-white px-4 h-10 shrink-0 text-sm">
+            <div class="flex items-center gap-1 text-slate-500 hover:text-slate-800 cursor-pointer">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>首页</span>
+            </div>
+            <div class="w-px h-4 bg-slate-300 mx-2"></div>
+            <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-blue-50 text-blue-600 font-medium">
+              <span class="text-xs">{{ activePage.icon || '⊞' }}</span>
+              <span>{{ activePage.title }}</span>
+              <span class="cursor-pointer opacity-60 hover:opacity-100 hover:text-blue-800 text-xs ml-1">×</span>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-auto p-4 relative">
+            <div class="mb-4 flex items-center justify-between">
+              <div>
+                <div class="text-lg font-bold text-slate-800">{{ activePage.title }}</div>
+                <div class="text-sm text-slate-500 mt-1">{{ activePage.subtitle || '管理业务数据配置，包含数据集、关系、指标与行为定义' }}</div>
+              </div>
+            </div>
+
+            <section class="bpr-contentCard flex flex-col gap-0 h-full" :class="themeClass('contentCard')">
+
+            <div v-if="activePage.type === 'dashboard'" class="p-4 space-y-4">
+              <div class="grid gap-4 md:grid-cols-3">
+                <div class="rounded-md border border-slate-200 bg-white p-4 shadow-sm hover:shadow transition-shadow">
+                  <div class="text-sm font-medium text-slate-500 flex items-center justify-between">
+                    <span>对象类型总数</span>
+                    <svg class="h-4 w-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.757q-.53-.535-.53-1.32c0-.986.757-1.803 1.83-1.897 1.073-.094 2.062.502 2.457 1.452" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="mt-2 text-3xl font-bold text-slate-800">{{ data['object-types'].length }}</div>
+                </div>
+                <div class="rounded-md border border-slate-200 bg-white p-4 shadow-sm hover:shadow transition-shadow">
+                  <div class="text-sm font-medium text-slate-500 flex items-center justify-between">
+                    <span>链接类型总数</span>
+                    <svg class="h-4 w-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="mt-2 text-3xl font-bold text-slate-800">{{ data['link-types'].length }}</div>
+                </div>
+                <div class="rounded-md border border-slate-200 bg-white p-4 shadow-sm hover:shadow transition-shadow">
+                  <div class="text-sm font-medium text-slate-500 flex items-center justify-between">
+                    <span>行为类型总数</span>
+                    <svg class="h-4 w-4 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="mt-2 text-3xl font-bold text-slate-800">{{ data['action-types'].length }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="activePage.type === 'list'" class="relative flex min-h-0 flex-1 flex-col gap-3">
+              <div class="sticky top-0 z-10 shrink-0 rounded-lg border border-slate-200 bg-white px-4 pt-4 pb-2 shadow-sm">
+                <div class="mb-3 flex items-center justify-between">
+                  <span class="text-sm font-medium text-slate-500">{{ activePage.searchTitle || '筛选' }}</span>
+                  <div class="flex items-center gap-2">
+                    <button type="button" class="rounded bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700" @click="applyFilters(routeKey)">搜索</button>
+                    <button type="button" class="rounded border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-50" @click="resetFilters(routeKey)">重置</button>
+                    <button type="button" class="text-blue-600 text-sm flex items-center gap-1 hover:text-blue-700 ml-1" @click="ui.searchCollapsed = !ui.searchCollapsed">
+                      <template v-if="ui.searchCollapsed">
+                        展开
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 9l-7 7-7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </template>
+                      <template v-else>
+                        收起
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 15l7-7 7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </template>
+                    </button>
+                  </div>
+                </div>
+                <div v-show="!ui.searchCollapsed" class="grid gap-4 md:grid-cols-12 mb-2 overflow-hidden">
+                  <div v-for="f in activePage.search" :key="f.field" class="md:col-span-4 lg:col-span-3">
+                    <label class="block text-xs text-slate-700 mb-1.5">{{ f.label }}</label>
+                    <input v-if="f.component === 'input'" class="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-blue-500" :placeholder="f.placeholder || '请输入' + f.label" :value="filters[routeKey][f.field]" @input="setFilter(routeKey, f.field, $event.target.value)" />
+                    <select v-if="f.component === 'select'" class="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-blue-500" :value="filters[routeKey][f.field]" @change="setFilter(routeKey, f.field, $event.target.value)">
+                      <option value="">请选择</option>
+                      <option v-for="o in resolveOptions(f)" :key="o" :value="o">{{ o }}</option>
+                    </select>
+                    <input v-if="f.component === 'date'" type="date" class="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-blue-500" :value="filters[routeKey][f.field]" @input="setFilter(routeKey, f.field, $event.target.value)" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex min-h-0 flex-1 flex-col rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div class="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
+                  <div class="flex items-center gap-2">
+                    <span class="text-base font-semibold text-slate-800">{{ activePage.tableTitle || activePage.title }}</span>
+                    <span v-if="activePage.searchHelp" class="inline-flex" :title="activePage.searchHelp">
+                      <svg class="h-3.5 w-3.5 cursor-help text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10" stroke-width="2"/><path d="M12 16v-4m0-4h.01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button
+                      v-for="b in activePage.toolbar"
+                      :key="b.id || b.action"
+                      type="button"
+                      class="rounded px-3 py-1.5 text-sm font-medium transition-colors"
+                      :class="buttonClass(b)"
+                      @click="runToolbarAction(b.action)"
+                    >
+                      {{ b.label }}
+                    </button>
+                    <div class="mx-1 h-4 w-px bg-slate-200"></div>
+                    <div class="flex items-center text-slate-500">
+                      <button class="flex h-8 w-8 items-center justify-center rounded hover:bg-slate-100 hover:text-slate-800" title="刷新"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                      <button class="flex h-8 w-8 items-center justify-center rounded hover:bg-slate-100 hover:text-slate-800" title="导出"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                      <button class="flex h-8 w-8 items-center justify-center rounded hover:bg-slate-100 hover:text-slate-800" title="列设置"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex min-h-0 flex-1 overflow-auto">
+                  <table class="w-full text-sm text-left">
+                    <thead class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+                      <tr>
+                        <th class="w-12 px-4 py-3 text-center font-semibold text-slate-600">
+                          <input type="checkbox" class="rounded border-slate-300 text-blue-600" :checked="isAllSelected(routeKey)" @change="toggleSelectAll(routeKey)"/>
+                        </th>
+                        <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">序号</th>
+                        <th v-for="c in activePage.table.columns" :key="c.field" class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">{{ c.label }}</th>
+                        <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-center">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr v-for="(r, idx) in rows(routeKey)" :key="r[activePage.primaryKey]" class="hover:bg-slate-50/80 transition-colors bg-white">
+                        <td class="px-4 py-3 text-center">
+                          <input type="checkbox" class="rounded border-slate-300 text-blue-600" :checked="isSelected(routeKey, r[activePage.primaryKey])" @change="toggleRowSelection(routeKey, r[activePage.primaryKey])"/>
+                        </td>
+                        <td class="px-4 py-3 text-slate-500">{{ idx + 1 }}</td>
+                        <td v-for="c in activePage.table.columns" :key="c.field" class="px-4 py-3 text-slate-700">
+                          <span v-if="c.component !== 'status'" :class="c.primary ? 'text-blue-600 font-medium hover:underline cursor-pointer' : ''">{{ r[c.field] }}</span>
+                          <span v-if="c.component === 'status'" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium" :class="statusPillClass(r[c.field])">
+                            <span class="w-1.5 h-1.5 rounded-full mr-1.5" :class="statusDotClass(r[c.field])"></span>
+                            {{ r[c.field] }}
+                          </span>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                          <div class="flex items-center justify-center gap-2">
+                            <button v-for="a in activePage.table.rowActions" :key="a.id || a.action" type="button" class="text-xs font-medium hover:underline" :class="rowActionClass(a)" @click="runRowAction(a.action, routeKey, r)">
+                              {{ a.label }}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr v-if="rows(routeKey).length === 0">
+                        <td class="px-4 py-16 text-center text-sm text-slate-500" :colspan="activePage.table.columns.length + 3">
+                          <div class="flex flex-col items-center justify-center gap-2">
+                            <svg class="h-10 w-10 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <span>{{ activePage.emptyText || '暂无数据' }}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="sticky bottom-0 flex shrink-0 items-center justify-center border-t border-slate-200 bg-white px-4 py-3">
+                  <div class="flex items-center gap-4 text-sm text-slate-500">
+                    <span>共 {{ rows(routeKey).length }} 条</span>
+                    <select class="border border-slate-300 rounded px-2 py-1 outline-none bg-white">
+                      <option>10 条/页</option>
+                      <option>20 条/页</option>
+                      <option>50 条/页</option>
+                    </select>
+                    <div class="flex items-center gap-1">
+                      <button class="p-1 border border-slate-300 rounded text-slate-400 disabled:opacity-50" disabled><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 19l-7-7 7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                      <button class="px-2.5 py-1 min-w-[28px] rounded bg-blue-600 text-white font-medium">1</button>
+                      <button class="p-1 border border-slate-300 rounded text-slate-600 hover:bg-slate-50"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 5l7 7-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <div
+        v-if="ui.modal.open"
+        class="bpr-modalMask fixed inset-0 z-50 grid place-items-center bg-black/50 p-0 sm:p-4 transition-opacity"
+        :class="themeClass('modalMask')"
+        @click.self="closeModal()"
+      >
+        <div 
+          class="bpr-modalCard bg-white shadow-xl flex flex-col transition-all duration-200" 
+          :class="[
+            themeClass('modalCard'),
+            ui.modal.isFullscreen ? 'w-screen h-screen rounded-none max-w-none max-h-none' : 'w-full max-w-2xl rounded-lg max-h-[90vh]'
+          ]"
+        >
+          <!-- Header -->
+          <div class="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 bg-white">
+            <div class="flex flex-col gap-0.5">
+              <div class="text-base font-medium text-slate-800">{{ ui.modal.title }}</div>
+              <div class="text-xs text-slate-500" v-if="ui.modal.subtitle">{{ ui.modal.subtitle }}</div>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" class="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors" title="全屏" @click="ui.modal.isFullscreen = !ui.modal.isFullscreen">
+                <svg v-if="!ui.modal.isFullscreen" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" class="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors" title="关闭" @click="closeModal()">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Content -->
+          <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-white relative">
+            <div class="grid gap-5 md:grid-cols-2">
+              <div v-for="f in activePage.form" :key="f.field" class="md:col-span-1" :class="f.component === 'textarea' || f.component === 'markdown' ? 'md:col-span-2' : ''">
+                <label class="block text-sm font-medium text-slate-700 mb-1.5 flex items-center gap-1">
+                  <span v-if="f.required" class="text-red-500">*</span>
+                  {{ f.label }}
+                </label>
+                <div class="mt-1" v-if="ui.modal.mode !== 'detail'">
+                  <input
+                    v-if="f.component === 'input'"
+                    class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-400"
+                    :placeholder="f.placeholder || '请输入' + f.label"
+                    :value="ui.modal.form[f.field]"
+                    @input="ui.modal.form[f.field] = $event.target.value"
+                  />
+                  <textarea
+                    v-if="f.component === 'textarea'"
+                    class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-400 min-h-[100px]"
+                    :placeholder="f.placeholder || '请输入' + f.label"
+                    :value="ui.modal.form[f.field]"
+                    @input="ui.modal.form[f.field] = $event.target.value"
+                  ></textarea>
+                  <div v-if="f.component === 'markdown'" class="markdown-editor-container" v-effect="initMarkdownEditor($el, f.field)">
+                    <textarea class="w-full" :value="ui.modal.form[f.field]"></textarea>
+                  </div>
+                  <select
+                    v-if="f.component === 'select'"
+                    class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    :value="ui.modal.form[f.field]"
+                    @change="ui.modal.form[f.field] = $event.target.value"
+                  >
+                    <option value="">请选择{{ f.label }}</option>
+                    <option v-for="o in resolveOptions(f)" :key="o" :value="o">{{ o }}</option>
+                  </select>
+                  <input
+                    v-if="f.component === 'date'"
+                    type="date"
+                    class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    :value="ui.modal.form[f.field]"
+                    @input="ui.modal.form[f.field] = $event.target.value"
+                  />
+                  <div v-if="f.component === 'multiSelect'">
+                    <select
+                      multiple
+                      class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 min-h-[80px]"
+                      @change="onMultiSelectChange(f.field, $event.target.selectedOptions)"
+                    >
+                      <option
+                        v-for="o in resolveOptions(f)"
+                        :key="o"
+                        :value="o"
+                        :selected="(ui.modal.form[f.field] || '').split(',').map(s=>s.trim()).includes(o)"
+                      >{{ o }}</option>
+                    </select>
+                    <p v-if="f.hint" class="mt-1 text-xs text-slate-400">{{ f.hint }}</p>
+                  </div>
+                </div>
+                <div class="mt-1" v-if="ui.modal.mode === 'detail'">
+                  <div class="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 min-h-[38px] flex items-center">
+                    {{ ui.modal.form[f.field] || '-' }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="ui.modal.mode !== 'detail'" class="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 bg-white shrink-0">
+            <button
+              type="button"
+              class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+              @click="closeModal()"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 shadow-sm transition-colors"
+              @click="saveModal()"
+            >
+              确定
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      function nowYMD() {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function normalizeConfig(raw) {
+        const cfg = raw && typeof raw === "object" ? raw : {};
+        const app = cfg.app && typeof cfg.app === "object" ? cfg.app : {};
+        const user = app.user && typeof app.user === "object" ? app.user : {};
+        const menus = Array.isArray(cfg.menus) ? cfg.menus : [];
+        const pages = cfg.pages && typeof cfg.pages === "object" ? cfg.pages : {};
+
+        return {
+          ...cfg,
+          app: {
+            name: typeof app.name === "string" && app.name.trim() ? app.name.trim() : "BPR 原型",
+            user: { name: typeof user.name === "string" && user.name.trim() ? user.name.trim() : "用户" },
+          },
+          menus: menus
+            .filter((m) => m && typeof m === "object" && typeof m.key === "string")
+            .map((m) => ({ ...m, page: m.page || m.key })),
+          pages,
+        };
+      }
+
+      function resolveStartKey(config) {
+        const fallback = Object.keys(config.pages || {})[0] || "dashboard";
+        const declared = typeof config.defaultRoute === "string" ? config.defaultRoute : "";
+        if (declared && config.pages[declared]) return declared;
+        const firstMenu = Array.isArray(config.menus) ? config.menus[0] : null;
+        const menuKey = firstMenu ? firstMenu.page || firstMenu.key : "";
+        if (menuKey && config.pages[menuKey]) return menuKey;
+        if (config.pages.dashboard) return "dashboard";
+        return fallback;
+      }
+
+      function ensureData(data, config) {
+        const next = data && typeof data === "object" ? data : {};
+        Object.values(config.pages || {}).forEach((p) => {
+          if (p && p.type === "list" && typeof p.entity === "string") {
+            if (!Array.isArray(next[p.entity])) next[p.entity] = [];
+          }
+        });
+        return next;
+      }
+
+      function buildStores(config) {
+        const filters = {};
+        const appliedFilters = {};
+        const selectedIds = {};
+
+        Object.entries(config.pages || {}).forEach(([pageKey, page]) => {
+          if (!page || page.type !== "list") return;
+          const defs = Array.isArray(page.search) ? page.search : [];
+          const base = {};
+          defs.forEach((d) => {
+            if (d && typeof d.field === "string" && d.field) base[d.field] = "";
+          });
+          filters[pageKey] = clone(base);
+          appliedFilters[pageKey] = clone(base);
+          selectedIds[pageKey] = [];
+        });
+
+        return { filters, appliedFilters, selectedIds };
+      }
+
+      function normalizeActionId(action) {
+        const a = String(action || "");
+        const map = {
+          create: "crud.create",
+          delete: "crud.bulkDelete",
+          detail: "crud.detail",
+          edit: "crud.edit",
+          remove: "crud.remove",
+        };
+        return map[a] || a;
+      }
+
+      function resolveDefaultValue(fieldDef) {
+        if (!fieldDef || typeof fieldDef !== "object") return "";
+        if (!("default" in fieldDef)) return "";
+        if (fieldDef.default === "@today") return nowYMD();
+        return fieldDef.default ?? "";
+      }
+
+      function inferFilterOp(def) {
+        if (def && typeof def.op === "string" && def.op) return def.op;
+        if (def && def.component === "input") return "contains";
+        return "eq";
+      }
+
+      function joinClasses(...items) {
+        return items.filter(Boolean).join(" ");
+      }
+
+      function resolveTheme(config) {
+        const ui = config && typeof config === "object" ? config.ui : null;
+        const desired = ui && typeof ui === "object" ? ui.theme : null;
+        const name = desired && typeof desired.name === "string" && desired.name.trim() ? desired.name.trim() : "base";
+        const themePack =
+          config && typeof config === "object" && config.themes && typeof config.themes === "object" && config.themes[name]
+            ? config.themes[name]
+            : {};
+
+        const densityRaw = desired && typeof desired.density === "string" ? desired.density : "";
+        const density = densityRaw === "compact" || densityRaw === "spacious" ? densityRaw : "comfortable";
+
+        const tokens = {
+          ...(themePack && typeof themePack.tokens === "object" ? themePack.tokens : {}),
+          ...(desired && typeof desired.tokens === "object" ? desired.tokens : {}),
+        };
+        const classes = {
+          ...(themePack && typeof themePack.classes === "object" ? themePack.classes : {}),
+          ...(desired && typeof desired.classes === "object" ? desired.classes : {}),
+        };
+        const css = [themePack && typeof themePack.css === "string" ? themePack.css : "", desired && typeof desired.css === "string" ? desired.css : ""]
+          .filter(Boolean)
+          .join("\n");
+
+        return { name, density, tokens, classes, css };
+      }
+
+      function applyThemeToDom(theme) {
+        const root = document.documentElement;
+        root.dataset.bprTheme = theme && typeof theme.name === "string" ? theme.name : "base";
+        root.dataset.bprDensity = theme && typeof theme.density === "string" ? theme.density : "comfortable";
+
+        const tokens = theme && typeof theme.tokens === "object" ? theme.tokens : {};
+        Object.entries(tokens).forEach(([k, v]) => {
+          if (v === null || typeof v === "undefined") return;
+          const key = String(k || "");
+          if (!key) return;
+          const cssVar = key.startsWith("--") ? key : `--${key}`;
+          root.style.setProperty(cssVar, String(v));
+        });
+
+        const styleId = "bpr-theme-style";
+        let styleEl = document.getElementById(styleId);
+        if (!styleEl) {
+          styleEl = document.createElement("style");
+          styleEl.id = styleId;
+          document.head.appendChild(styleEl);
+        }
+
+        const densityCss =
+          root.dataset.bprDensity === "compact"
+            ? ":root[data-bpr-density='compact']{font-size:14px} #app[data-bpr-density='compact'] .bpr-contentCard{--bpr-pad:12px} #app[data-bpr-density='compact'] .bpr-sidebar{--bpr-pad:10px}"
+            : root.dataset.bprDensity === "spacious"
+              ? ":root[data-bpr-density='spacious']{font-size:16px} #app[data-bpr-density='spacious'] .bpr-contentCard{--bpr-pad:20px} #app[data-bpr-density='spacious'] .bpr-sidebar{--bpr-pad:16px}"
+              : "#app[data-bpr-density='comfortable'] .bpr-contentCard{--bpr-pad:16px} #app[data-bpr-density='comfortable'] .bpr-sidebar{--bpr-pad:12px}";
+
+        styleEl.textContent = [densityCss, theme && typeof theme.css === "string" ? theme.css : ""].filter(Boolean).join("\n");
+      }
+
+      function App() {
+        const config = normalizeConfig(window.BPR_CONFIG || {});
+        const data = ensureData(clone(window.BPR_DATA || {}), config);
+        const stores = buildStores(config);
+        const startKey = resolveStartKey(config);
+        const theme = resolveTheme(config);
+
+        const app = {
+          config,
+          data,
+          theme,
+          routeKey: startKey,
+          activePage: config.pages[startKey],
+          filters: stores.filters,
+          appliedFilters: stores.appliedFilters,
+          selectedIds: stores.selectedIds,
+          ui: {
+          sidebarCollapsed: false,
+          searchCollapsed: false,
+          breadcrumbs: [config.app.name, config.pages[startKey]?.title || ""].filter(Boolean),
+          modal: { open: false, title: "", subtitle: "", mode: "create", form: {}, recordId: null, isFullscreen: false },
+        },
+          mdeInstances: {},
+
+          init() {
+            applyThemeToDom(this.theme);
+            this.syncRouteFromHash();
+            window.addEventListener("hashchange", () => this.syncRouteFromHash());
+          },
+
+          setModalBodyLock(locked) {
+            if (locked) {
+              if (typeof this._bprBodyOverflow === "undefined") this._bprBodyOverflow = document.body.style.overflow || "";
+              document.body.style.overflow = "hidden";
+            } else {
+              document.body.style.overflow = this._bprBodyOverflow ?? "";
+            }
+          },
+
+          initMarkdownEditor(container, field) {
+            if (!container || this.mdeInstances[field]) return;
+            
+            setTimeout(() => {
+              const textarea = container.querySelector('textarea');
+              if (!textarea) return;
+              
+              const mde = new EasyMDE({ 
+                element: textarea,
+                initialValue: this.ui.modal.form[field] || "",
+                spellChecker: false,
+                status: false,
+                minHeight: "200px"
+              });
+              
+              mde.codemirror.on("change", () => {
+                this.ui.modal.form[field] = mde.value();
+              });
+              
+              this.mdeInstances[field] = mde;
+            }, 50);
+          },
+
+          syncRouteFromHash() {
+            const raw = (location.hash || "").replace("#", "").trim();
+            const next = raw || resolveStartKey(this.config);
+            const known = this.config.pages[next] ? next : resolveStartKey(this.config);
+            this.routeKey = known;
+            this.activePage = this.config.pages[known];
+            this.ui.breadcrumbs = [this.config.app.name, this.activePage.title];
+            this.ui.searchCollapsed = false;
+          },
+
+          navigate(key) {
+            if (this.config.pages[key]) {
+              location.hash = `#${key}`;
+              this.syncRouteFromHash();
+            }
+          },
+
+          themeClass(key) {
+            if (!key) return "";
+            const classes = this.theme && this.theme.classes && typeof this.theme.classes === "object" ? this.theme.classes : {};
+            const v = classes[key];
+            return typeof v === "string" ? v : "";
+          },
+
+          buttonClass(b) {
+            if (b && b.tone === "danger") {
+              return joinClasses(
+                "bg-red-50 text-red-600 hover:bg-red-100",
+                this.themeClass("button.danger"),
+              );
+            }
+            if (b && b.tone === "primary")
+              return joinClasses("bg-blue-600 text-white hover:bg-blue-700 shadow-sm", this.themeClass("button.primary"));
+            return joinClasses(
+              "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-blue-600 hover:border-blue-300",
+              this.themeClass("button.default"),
+            );
+          },
+
+          rowActionClass(a) {
+            if (a.tone === "danger")
+              return joinClasses("text-red-600 hover:text-red-700 hover:underline", this.themeClass("rowAction.danger"));
+            if (a.tone === "primary")
+              return joinClasses("text-blue-600 hover:text-blue-800 hover:underline", this.themeClass("rowAction.primary"));
+            return joinClasses(
+              "text-slate-600 hover:text-blue-600 hover:underline",
+              this.themeClass("rowAction.neutral"),
+            );
+          },
+
+          statusPillClass(status) {
+            const map = {
+              在馆: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+              借出: "bg-amber-50 text-amber-800 border border-amber-200",
+              启用: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+              禁用: "bg-slate-100 text-slate-600 border border-slate-200",
+              借阅中: "bg-amber-50 text-amber-800 border border-amber-200",
+              已归还: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+              draft: "bg-slate-100 text-slate-600 border border-slate-200",
+              deprecated: "bg-amber-50 text-amber-800 border border-amber-200",
+              active: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+            };
+            const base = map[status] || "bg-slate-100 text-slate-600 border border-slate-200";
+            const override = this.themeClass(`status.${status}`) || this.themeClass("status.default");
+            return joinClasses(base, override);
+          },
+
+          statusDotClass(status) {
+            const map = {
+              在馆: "bg-emerald-500",
+              借出: "bg-amber-500",
+              启用: "bg-emerald-500",
+              禁用: "bg-slate-400",
+              借阅中: "bg-amber-500",
+              已归还: "bg-emerald-500",
+              draft: "bg-slate-400",
+              deprecated: "bg-amber-500",
+              active: "bg-emerald-500",
+            };
+            return map[status] || "bg-slate-400";
+          },
+
+          countBy(entity, field, value) {
+            return this.data[entity].filter((r) => r[field] === value).length;
+          },
+
+          recentLoans() {
+            if(!this.data.loans) return [];
+            return clone(this.data.loans)
+              .sort((a, b) => String(b.borrowDate).localeCompare(String(a.borrowDate)))
+              .slice(0, 5);
+          },
+
+          setFilter(pageKey, field, value) {
+            this.filters[pageKey][field] = value;
+          },
+
+          onMultiSelectChange(field, selectedOptions) {
+            this.ui.modal.form[field] = Array.from(selectedOptions).map((o) => o.value).join(",");
+          },
+
+          resetFilters(pageKey) {
+            Object.keys(this.filters[pageKey]).forEach((k) => {
+              this.filters[pageKey][k] = "";
+            });
+            this.applyFilters(pageKey);
+          },
+
+          applyFilters(pageKey) {
+            this.appliedFilters[pageKey] = clone(this.filters[pageKey]);
+            this.selectedIds[pageKey] = [];
+          },
+
+          rows(pageKey) {
+            const page = this.config.pages[pageKey];
+            if (!page || page.type !== "list") return [];
+            const list = this.data[page.entity] || [];
+            const f = this.appliedFilters[pageKey] || {};
+            const defs = Array.isArray(page.search) ? page.search : [];
+
+            return list.filter((r) => {
+              for (const def of defs) {
+                if (!def || typeof def.field !== "string") continue;
+                const val = f[def.field];
+                if (val === "" || val === null || typeof val === "undefined") continue;
+                const op = inferFilterOp(def);
+
+                if (def.field === "keyword") {
+                  const kw = String(val || "").trim().toLowerCase();
+                  if (!kw) continue;
+                  const hay = Object.values(r).join(" ").toLowerCase();
+                  if (!hay.includes(kw)) return false;
+                  continue;
+                }
+
+                if (op === "contains") {
+                  const hay = String(r[def.field] ?? "").toLowerCase();
+                  const kw = String(val ?? "").toLowerCase();
+                  if (!hay.includes(kw)) return false;
+                  continue;
+                }
+
+                if (String(r[def.field] ?? "") !== String(val ?? "")) return false;
+              }
+              return true;
+            });
+          },
+
+          isSelected(pageKey, id) {
+            return this.selectedIds[pageKey].includes(id);
+          },
+
+          toggleRowSelection(pageKey, id) {
+            const next = new Set(this.selectedIds[pageKey]);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            this.selectedIds[pageKey] = Array.from(next);
+          },
+
+          isAllSelected(pageKey) {
+            const ids = this.rows(pageKey).map((r) => r[this.config.pages[pageKey].primaryKey]);
+            if (ids.length === 0) return false;
+            const current = new Set(this.selectedIds[pageKey]);
+            return ids.every((id) => current.has(id));
+          },
+
+          toggleSelectAll(pageKey) {
+            const ids = this.rows(pageKey).map((r) => r[this.config.pages[pageKey].primaryKey]);
+            if (ids.length === 0) return;
+            if (this.isAllSelected(pageKey)) {
+              this.selectedIds[pageKey] = [];
+            } else {
+              this.selectedIds[pageKey] = ids;
+            }
+          },
+
+          runToolbarAction(action) {
+            const pageKey = this.routeKey;
+            this.dispatchAction(action, pageKey, null);
+          },
+
+          runRowAction(action, pageKey, row) {
+            this.dispatchAction(action, pageKey, row);
+          },
+
+          dispatchAction(action, pageKey, row) {
+            const id = normalizeActionId(action);
+            if (typeof id === "string" && id.startsWith("route.go:")) {
+              const key = id.slice("route.go:".length).trim();
+              if (key) this.navigate(key);
+              return;
+            }
+            if (id === "crud.create") return this.openModal("create", pageKey, null);
+            if (id === "crud.bulkDelete") return this.bulkDelete(pageKey);
+            if (id === "crud.detail") return this.openModal("detail", pageKey, row);
+            if (id === "crud.edit") return this.openModal("edit", pageKey, row);
+            if (id === "crud.remove") return this.removeOne(pageKey, row);
+          },
+
+          openModal(mode, pageKey, row) {
+            const page = this.config.pages[pageKey];
+            const base = row ? clone(row) : {};
+            const seed = {};
+            const defs = Array.isArray(page.form) ? page.form : [];
+            defs.forEach((f) => {
+              if (!f || typeof f.field !== "string") return;
+              const fallback = mode === "create" ? resolveDefaultValue(f) : "";
+              seed[f.field] = base[f.field] ?? fallback;
+            });
+
+            this.ui.modal = {
+              open: true,
+              title:
+                mode === "create"
+                  ? `${page.title} · 新建`
+                  : mode === "edit"
+                    ? `${page.title} · 编辑`
+                    : `${page.title} · 查看`,
+              subtitle: "",
+              mode,
+              form: seed,
+              recordId: row ? row[page.primaryKey] : null,
+              isFullscreen: false,
+            };
+            this.setModalBodyLock(true);
+          },
+
+          closeModal() {
+            this.ui.modal = { open: false, title: "", subtitle: "", mode: "create", form: {}, recordId: null, isFullscreen: false };
+            this.setModalBodyLock(false);
+
+            Object.values(this.mdeInstances).forEach((mde) => {
+              if (mde && typeof mde.toTextArea === "function") {
+                mde.toTextArea();
+              }
+            });
+            this.mdeInstances = {};
+          },
+
+          nextId(entity, pk) {
+            const ids = (this.data[entity] || []).map((r) => {
+               const parsed = Number(r[pk]);
+               return isNaN(parsed) ? 0 : parsed;
+            });
+            return Math.max(0, ...ids) + 1;
+          },
+
+          resolveOptions(fieldDef) {
+            if (Array.isArray(fieldDef.options)) return fieldDef.options;
+            if (typeof fieldDef.optionsFrom === "string") {
+              const [entity, prop] = fieldDef.optionsFrom.split(".");
+              const list = this.data[entity] || [];
+              const vals = Array.from(new Set(list.map((r) => String(r[prop] ?? "")).filter(Boolean)));
+              return vals;
+            }
+            return [];
+          },
+
+          saveModal() {
+            const pageKey = this.routeKey;
+            const page = this.config.pages[pageKey];
+            const entity = page.entity;
+            const pk = page.primaryKey;
+            const form = clone(this.ui.modal.form);
+
+            if (this.ui.modal.mode === "create") {
+              const nextIdVal = form[pk] ? form[pk] : this.nextId(entity, pk);
+              const next = { ...form, [pk]: nextIdVal };
+              this.data[entity] = [...this.data[entity], next];
+              this.applyFilters(pageKey);
+              this.closeModal();
+              return;
+            }
+
+            if (this.ui.modal.mode === "edit") {
+              const id = this.ui.modal.recordId;
+              this.data[entity] = this.data[entity].map((r) => (r[pk] === id ? { ...r, ...form } : r));
+              this.applyFilters(pageKey);
+              this.closeModal();
+            }
+          },
+
+          removeOne(pageKey, row) {
+            const page = this.config.pages[pageKey];
+            const entity = page.entity;
+            const pk = page.primaryKey;
+            const id = row[pk];
+            this.data[entity] = this.data[entity].filter((r) => r[pk] !== id);
+            this.selectedIds[pageKey] = this.selectedIds[pageKey].filter((x) => x !== id);
+          },
+
+          bulkDelete(pageKey) {
+            const page = this.config.pages[pageKey];
+            const entity = page.entity;
+            const pk = page.primaryKey;
+            const ids = new Set(this.selectedIds[pageKey]);
+            if (ids.size === 0) return;
+            this.data[entity] = this.data[entity].filter((r) => !ids.has(r[pk]));
+            this.selectedIds[pageKey] = [];
+          },
+        };
+
+        return app;
+      }
+
+      const app = App();
+      PetiteVue.createApp({ app }).mount("#app");
+      app.init();
+    </script>
+  </body>
+</html>
